@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>アイマス楽曲当てクイズ(試作)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700&family=Zen+Maru+Gothic:wght@700;900&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>アイマス楽曲当てクイズ<small>試作版</small></h1>
+    <p class="lead">曲名で回答すると、正解の曲と合っている項目が点灯します。</p>
+    <p class="legend">
+      <span class="key hit">✓ 一致</span>
+      <span class="key part">△ 一部一致</span>
+      <span class="key miss">✕ 不一致</span>
+    </p>
+
+    <details id="custom">
+      <summary>カスタム <span id="summary"></span></summary>
+      <fieldset><legend>出題するブランド</legend><div id="brands" class="checks"></div></fieldset>
+      <fieldset><legend>出題する初出年</legend>
+        <select id="from" aria-label="何年から"></select> 年 〜 <select id="to" aria-label="何年まで"></select> 年
+      </fieldset>
+      <fieldset><legend>表示するヒント</legend><div id="hints" class="checks"></div></fieldset>
+      <fieldset><legend>難易度</legend>
+        <label><input id="beginner" type="checkbox"> 初心者モード</label>
+        <p class="note">回答回数の上限がなくなります。</p>
+        <label><input id="serious" type="checkbox"> 真剣モード</label>
+        <p class="note">1回の回答は30秒以内。時間切れになると、適当な曲が自動で回答されます。</p>
+        <label><input id="overrank" type="checkbox"> オーバーランクモード</label>
+        <p class="note">候補を表示しません。曲名を正確に入力してEnterを押します(記号も必要)。</p>
+      </fieldset>
+      <p class="note">変更すると新しい問題になります。回答の候補はいつも全曲です。</p>
+      <button id="defaults" type="button">初期設定に戻す</button>
+    </details>
+
+    <button id="start" type="button" hidden>開始</button>
+
+    <div class="search">
+      <input id="q" type="text" autocomplete="off" aria-label="曲名">
+      <ul id="suggest" hidden></ul>
+    </div>
+    <p id="notice" aria-live="polite"></p>
+    <div class="status">
+      <div id="lights" aria-hidden="true"></div>
+      <span id="count" class="count"></span>
+      <button id="giveup" type="button">降参</button>
+      <button id="reset" type="button">新しい問題</button>
+      <span id="timer" role="timer"></span>
+    </div>
+    <div id="result" aria-live="polite"></div>
+    <ol id="guesses" reversed></ol>
+
+    <footer>
+      <p>楽曲データ: <a href="https://fujiwarahaji.me/" target="_blank" rel="noopener">アイマス楽曲DB ふじわらはじめ</a>
+        (<a href="https://creativecommons.org/licenses/by-nc/4.0/deed.ja" target="_blank" rel="noopener">CC BY-NC 4.0</a>)を加工して使用。</p>
+      <p>非公式のファン制作物です。</p>
+    </footer>
+  </main>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

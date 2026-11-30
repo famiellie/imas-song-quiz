@@ -1,0 +1,361 @@
+// 回答回数の上限。難易度の調整はここを変える。
+const MAX_GUESSES = 10;
+// 真剣モードの、1回あたりの制限時間(秒)
+const TIME_LIMIT = 30;
+// これより多い人数は、一致した名前以外を折りたたむ。
+const FOLD_AT = 8;
+// 投稿文に載せるハッシュタグと公開先URL(公開したらURLを入れる)
+const SHARE_TAG = '#アイマス楽曲当てクイズ';
+const SHARE_URL = '';
+// カスタム設定の保存先
+const STORE = 'imas-quiz-settings';
+
+const SONGS = window.SONGS;
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+};
+
+// 検索用の正規化: 全半角、大小文字、カタカナ→ひらがな、空白と記号を無視
+const norm = (s) => {
+  const base = s.normalize('NFKC').toLowerCase()
+    .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+  return base.replace(/[^\p{L}\p{N}]/gu, '') || base.trim();
+};
+// オーバーランクの判定: 記号と仮名の種類は区別する。全半角、大小文字、空白、
+// 打ち分けにくい引用符と波ダッシュの違いだけは無視する
+const exact = (s) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
+  .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/〜/g, '~');
+const index = SONGS.map((s) => ({ s, title: norm(s.title), kana: norm(s.kana), exact: exact(s.title) }));
+
+const BRANDS = ['765AS', 'シンデレラガールズ', 'ミリオンライブ！', 'SideM', 'シャイニーカラーズ',
+  '学園アイドルマスター', '876・961・その他', '合同'].filter((b) => SONGS.some((s) => s.brand === b));
+const HINTS = [['singers', '歌唱'], ['year', '初出年'], ['brand', 'ブランド'], ['composers', '作曲'], ['lyricists', '作詞']];
+const YEARS = [...new Set(SONGS.map((s) => s.year))].sort((a, b) => a - b);
+const [FIRST, LAST] = [YEARS[0], YEARS[YEARS.length - 1]];
+
+// --- カスタム設定 ---
+// 除外・非表示の側を保存するので、ブランドや年が増えても初期状態は「全部入り」になる
+const initial = () => ({ offBrands: [], offHints: [], from: null, to: null, overrank: false, beginner: false, serious: false });
+function loadSettings() {
+  const s = initial();
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE)) || {};
+    if (Array.isArray(saved.offBrands)) s.offBrands = saved.offBrands.filter((b) => BRANDS.includes(b));
+    if (Array.isArray(saved.offHints)) s.offHints = saved.offHints.filter((h) => HINTS.some(([k]) => k === h));
+    if (YEARS.includes(saved.from)) s.from = saved.from;
+    if (YEARS.includes(saved.to)) s.to = saved.to;
+    for (const key of ['overrank', 'beginner', 'serious']) s[key] = saved[key] === true;
+  } catch { /* 保存が使えない環境では初期設定で遊ぶ */ }
+  return s;
+}
+let settings = loadSettings();
+const saveSettings = () => { try { localStorage.setItem(STORE, JSON.stringify(settings)); } catch { /* 保存できなくても続行 */ } };
+
+const pool = () => SONGS.filter((s) => !settings.offBrands.includes(s.brand)
+  && s.year >= (settings.from ?? FIRST) && s.year <= (settings.to ?? LAST));
+const shows = (key) => !settings.offHints.includes(key);
+
+const MODES = [['beginner', '初心者モード'], ['serious', '真剣モード'], ['overrank', 'オーバーランクモード']];
+const modes = () => MODES.filter(([key]) => settings[key]).map(([, label]) => label);
+
+// 既定から変えた条件の説明(画面の見出しと投稿文に使う)
+function conditions() {
+  const list = [];
+  const on = BRANDS.filter((b) => !settings.offBrands.includes(b));
+  if (settings.offBrands.length) {
+    list.push(on.length <= settings.offBrands.length ? `${on.join('・')}のみ` : `${settings.offBrands.join('・')}なし`);
+  }
+  if (settings.from || settings.to) list.push(`${settings.from ?? FIRST}〜${settings.to ?? LAST}年`);
+  const off = HINTS.filter(([k]) => !shows(k)).map(([, label]) => label);
+  if (off.length) list.push(`${off.join('・')}ヒントなし`);
+  return list;
+}
+
+function drawSettings() {
+  const check = (label, on, change) => {
+    const box = el('input', { type: 'checkbox', checked: on });
+    box.addEventListener('change', () => change(box.checked, box));
+    return el('label', {}, box, ` ${label}`);
+  };
+  const toggle = (list, value, on) => (on ? list.filter((v) => v !== value) : [...list, value]);
+  $('brands').replaceChildren(...BRANDS.map((b) => check(b, !settings.offBrands.includes(b),
+    (on) => apply({ offBrands: toggle(settings.offBrands, b, on) }))));
+  $('hints').replaceChildren(...HINTS.map(([key, label]) => check(label, shows(key), (on, box) => {
+    // ヒントは最低1つ残す
+    if (!on && settings.offHints.length >= HINTS.length - 1) box.checked = true;
+    else apply({ offHints: toggle(settings.offHints, key, on) });
+  })));
+  for (const [id, fallback] of [['from', FIRST], ['to', LAST]]) {
+    $(id).replaceChildren(...YEARS.map((y) => el('option', { value: y, textContent: y })));
+    $(id).value = settings[id] ?? fallback;
+  }
+  for (const [key] of MODES) $(key).checked = settings[key];
+  const summary = [...modes(), ...conditions()];
+  $('summary').textContent = summary.length ? `(${summary.join('／')})` : '';
+}
+
+function apply(change) {
+  settings = { ...settings, ...change };
+  saveSettings();
+  drawSettings();
+  reset();
+}
+
+// 年の範囲が逆転したら、もう片方を合わせる
+function applyYear(id, value) {
+  const next = { from: settings.from ?? FIRST, to: settings.to ?? LAST, [id]: value };
+  if (next.from > next.to) next[id === 'from' ? 'to' : 'from'] = value;
+  apply({ from: next.from === FIRST ? null : next.from, to: next.to === LAST ? null : next.to });
+}
+
+// --- ゲーム本体 ---
+let answer, sample, guessed, over, matches = [], active = 0, ticking = 0, deadline = 0;
+
+function reset() {
+  const candidates = pool();
+  answer = candidates[Math.floor(Math.random() * candidates.length)];
+  guessed = new Set();
+  over = !answer;
+  $('guesses').replaceChildren();
+  $('result').replaceChildren();
+  $('q').value = '';
+  $('q').disabled = over;
+  $('q').placeholder = settings.overrank ? '曲名を正確に入力してEnter' : '曲名を入力(ひらがな可)';
+  closeSuggest();
+  updateCount();
+  stopTimer();
+  sample = answer ? pickSample() : null;
+  // 開始を押すまで、0曲目を出さず、入力と降参もできない。真剣モードの時間もそこから進む
+  $('start').hidden = !answer;
+  $('q').disabled = true;
+  $('giveup').disabled = true;
+  notify(answer ? '' : 'この条件に当てはまる曲がありません。カスタムの条件を広げてください。');
+}
+
+const showSample = () => $('guesses').append(card(sample, '0曲目(自動表示)'));
+
+// 0曲目: 正解以外で、表示中のヒントの一致(一部一致を含む)が最も少ない曲の中から選ぶ
+function pickSample() {
+  const overlaps = (song, key) => (Array.isArray(song[key])
+    ? song[key].some((v) => answer[key].includes(v)) : song[key] === answer[key]);
+  const keys = HINTS.map(([key]) => key).filter(shows);
+  let best = Infinity, list = [];
+  for (const song of SONGS) {
+    if (song.id === answer.id || exact(song.title) === exact(answer.title)) continue;
+    const score = keys.filter((key) => overlaps(song, key)).length;
+    if (score < best) { best = score; list = []; }
+    if (score === best) list.push(song);
+  }
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+// 回答済み(0曲目を含む)
+const done = (song) => guessed.has(song.id) || song.id === sample?.id;
+
+// --- 真剣モードの時間 ---
+function stopTimer() {
+  clearInterval(ticking);
+  $('timer').textContent = '';
+}
+
+function startTimer() {
+  stopTimer();
+  deadline = Date.now() + TIME_LIMIT * 1000;
+  const tick = () => {
+    const left = Math.ceil((deadline - Date.now()) / 1000);
+    if (left > 0) $('timer').textContent = `残り ${left}秒`;
+    else timeUp();
+  };
+  tick();
+  ticking = setInterval(tick, 200);
+}
+
+// 時間切れ: 正解を除く未回答の曲から、適当に1曲を回答する
+function timeUp() {
+  const rest = SONGS.filter((s) => !done(s) && s.id !== answer.id);
+  guess(rest[Math.floor(Math.random() * rest.length)], true);
+}
+
+const updateCount = () => {
+  $('count').textContent = settings.beginner ? `回答 ${guessed.size}回` : `回答 ${guessed.size} / ${MAX_GUESSES}`;
+  // ペンライト: 回答した数だけ灯る。当てた1本は色が変わる。回数無制限では出さない
+  const won = answer && guessed.has(answer.id);
+  $('lights').hidden = settings.beginner;
+  $('lights').replaceChildren(...Array.from({ length: MAX_GUESSES }, (_, i) => el('i', {
+    className: i >= guessed.size ? '' : won && i === guessed.size - 1 ? 'won' : 'on' })));
+};
+const notify = (message) => { $('notice').textContent = message; };
+
+// 複数の名前を持つ項目: 完全一致は hit、一部一致は part
+function listState(values, correct) {
+  const set = new Set(correct);
+  const common = values.filter((v) => set.has(v));
+  return common.length === values.length && values.length === set.size ? 'hit' : common.length ? 'part' : '';
+}
+
+// Xの上限は280(日本語と絵文字は2、URLは長さによらず23)
+const weight = (text) => [...(SHARE_URL ? text.replace(SHARE_URL, 'x'.repeat(23)) : text)]
+  .reduce((n, c) => n + (c.codePointAt(0) < 0x1100 ? 1 : 2), 0);
+
+function shareLink(outcome) {
+  const list = conditions();
+  const build = (custom) => [`アイマス楽曲当てクイズ ${outcome}`, `正解は「${answer.title}」`,
+    modes().join('／'), custom, SHARE_TAG, SHARE_URL].filter(Boolean).join('\n');
+  let text = build(list.length ? `カスタム: ${list.join('／')}` : '');
+  if (weight(text) > 280) text = build('カスタム条件あり');
+  return el('a', { className: 'share', href: `https://x.com/intent/post?text=${encodeURIComponent(text)}`,
+    target: '_blank', rel: 'noopener', textContent: '結果をXに投稿' });
+}
+
+function listRow(label, values, correct) {
+  const set = new Set(correct);
+  const common = values.filter((v) => set.has(v));
+  const state = listState(values, correct);
+  const chip = (v) => el('span', { className: set.has(v) ? 'chip hit' : 'chip', textContent: set.has(v) ? `✓ ${v}` : v });
+  let body = values.map(chip);
+  if (values.length > FOLD_AT) {
+    const rest = values.filter((v) => !set.has(v));
+    body = common.map(chip);
+    if (rest.length) body.push(el('details', {}, el('summary', { textContent: `ほか${rest.length}人` }), ...rest.map(chip)));
+  }
+  return row(label, state, body);
+}
+
+function row(label, state, body) {
+  const mark = state === 'hit' ? '✓ ' : state === 'part' ? '△ ' : '✕ ';
+  return el('div', { className: `row ${state || 'miss'}` }, el('dt', { textContent: mark + label }), el('dd', {}, ...body));
+}
+
+function card(song, tag) {
+  const yearNote = song.year === answer.year ? '' : song.year < answer.year ? '正解はもっと後 ↑' : '正解はもっと前 ↓';
+  const rows = {
+    singers: () => listRow('歌唱', song.singers, answer.singers),
+    year: () => row('初出年', yearNote ? '' : 'hit',
+      [`${song.year}年`, ...(yearNote ? [el('strong', { className: 'year', textContent: yearNote })] : [])]),
+    brand: () => row('ブランド', song.brand === answer.brand ? 'hit' : '', [song.brand]),
+    composers: () => listRow('作曲', song.composers, answer.composers),
+    lyricists: () => listRow('作詞', song.lyricists, answer.lyricists),
+  };
+  return el('li', { className: song.id === sample?.id ? 'card sample' : 'card' },
+    el('h2', {}, song.title, ...(tag ? [el('small', { textContent: tag })] : [])),
+    el('dl', {}, ...HINTS.filter(([key]) => shows(key)).map(([key]) => rows[key]())));
+}
+
+function guess(song, timedOut = false) {
+  if (over || done(song)) return;
+  guessed.add(song.id);
+  $('guesses').prepend(card(song, timedOut ? '時間切れ(自動回答)' : ''));
+  $('q').value = '';
+  closeSuggest();
+  notify(timedOut ? '時間切れです。適当な曲を回答しました。' : '');
+  updateCount();
+  const tries = settings.beginner ? `${guessed.size}回` : `${guessed.size}/${MAX_GUESSES}回`;
+  if (song.id === answer.id) finish(`正解です。${guessed.size}回で当てました。`, `${tries}で正解！`);
+  else if (!settings.beginner && guessed.size >= MAX_GUESSES) finish('回答回数の上限です。', `${MAX_GUESSES}回で当てられず…`);
+  else if (settings.serious) startTimer();
+}
+
+function finish(message, outcome) {
+  over = true;
+  stopTimer();
+  $('start').hidden = true;
+  $('q').disabled = true;
+  $('giveup').disabled = true;
+  closeSuggest();
+  notify('');
+  const link = el('a', { href: answer.url, target: '_blank', rel: 'noopener', textContent: answer.url.includes('fujiwarahaji.me') ? '曲の詳細(ふじわらはじめ)' : '曲の詳細(公式の商品ページ)' });
+  $('result').replaceChildren(el('div', { className: guessed.has(answer.id) ? 'card won' : 'card' },
+    el('h2', { textContent: message }),
+    el('p', { textContent: `正解: ${answer.title}(${answer.brand}、${answer.year}年)` }),
+    el('p', { textContent: `歌唱: ${answer.singers.join('、')}` }),
+    el('p', { textContent: `作曲: ${answer.composers.join('、')} / 作詞: ${answer.lyricists.join('、')}` }),
+    el('p', {}, link),
+    shareLink(outcome)));
+}
+
+function closeSuggest() {
+  matches = [];
+  $('suggest').hidden = true;
+}
+
+function renderSuggest() {
+  $('suggest').replaceChildren(...matches.map((s, i) => {
+    const li = el('li', { className: i === active ? 'active' : '' },
+      el('span', { textContent: s.title }),
+      // 同じ曲名が並ぶ場合に区別できるよう、年も出す
+      el('span', { textContent: settings.overrank ? `${s.brand} ${s.year}年` : s.brand }));
+    li.addEventListener('mousedown', (e) => { e.preventDefault(); guess(s); });
+    return li;
+  }));
+  $('suggest').hidden = !matches.length;
+  $('suggest').children[active]?.scrollIntoView({ block: 'nearest' });
+}
+
+// オーバーランク: 入力と一致する曲だけを回答にする
+function submitExact() {
+  const q = exact($('q').value);
+  if (!q) return;
+  const same = index.filter((x) => x.exact === q).map((x) => x.s);
+  const left = same.filter((s) => !done(s));
+  if (!same.length) notify('該当する曲がありません。回数は減っていません。');
+  else if (!left.length) notify('その曲は回答済みです。');
+  else if (same.length === 1) guess(left[0]);
+  else {
+    matches = left;
+    active = 0;
+    renderSuggest();
+    notify('同じ曲名が複数あります。どれかを選んでください。');
+  }
+}
+
+$('q').addEventListener('input', () => {
+  notify('');
+  if (settings.overrank) return closeSuggest();
+  const q = norm($('q').value);
+  // 前方一致を先に並べる
+  const score = (x) => (x.title.startsWith(q) || x.kana.startsWith(q) ? 0 : 1);
+  matches = !q ? [] : index
+    .filter((x) => !done(x.s) && (x.title.includes(q) || x.kana.includes(q)))
+    .sort((a, b) => score(a) - score(b))
+    .slice(0, 30)
+    .map((x) => x.s);
+  active = 0;
+  renderSuggest();
+});
+
+$('q').addEventListener('keydown', (e) => {
+  // 日本語入力の変換確定のEnterでは回答しない
+  if (e.isComposing || over) return;
+  if (!matches.length) {
+    if (settings.overrank && e.key === 'Enter') { e.preventDefault(); submitExact(); }
+    return;
+  }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    active = (active + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length;
+    renderSuggest();
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    guess(matches[active]);
+  } else if (e.key === 'Escape') closeSuggest();
+});
+$('q').addEventListener('blur', closeSuggest);
+$('giveup').addEventListener('click', () => { if (!over) finish('降参しました。', `${guessed.size}回で降参`); });
+$('reset').addEventListener('click', reset);
+$('from').addEventListener('change', () => applyYear('from', Number($('from').value)));
+$('to').addEventListener('change', () => applyYear('to', Number($('to').value)));
+for (const [key] of MODES) $(key).addEventListener('change', () => apply({ [key]: $(key).checked }));
+$('start').addEventListener('click', () => {
+  $('start').hidden = true;
+  $('q').disabled = false;
+  $('giveup').disabled = false;
+  $('q').focus();
+  showSample();
+  if (settings.serious) startTimer();
+});
+$('defaults').addEventListener('click', () => apply(initial()));
+drawSettings();
+reset();
