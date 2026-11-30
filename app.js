@@ -6,7 +6,7 @@ const TIME_LIMIT = 30;
 const FOLD_AT = 8;
 // 投稿文に載せるハッシュタグと公開先URL(公開したらURLを入れる)
 const SHARE_TAG = '#アイマス楽曲当てクイズ';
-const SHARE_URL = '';
+const SHARE_URL = 'https://famiellie.github.io/imas-song-quiz/';
 // カスタム設定の保存先
 const STORE = 'imas-quiz-settings';
 
