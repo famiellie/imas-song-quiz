@@ -103,5 +103,12 @@ button:disabled, input:disabled { opacity:.5; cursor:default; }
 .note { margin:2px 0 6px; }
 .checks { display:flex; flex-wrap:wrap; gap:4px 16px; }
 
+/* 遊び方ページ */
+.lead a { display:inline-block; margin-left:8px; font-weight:700; }
+.howto h2 { font-size:1.1rem; margin:24px 0 8px; padding-left:10px; border-left:6px solid var(--accent); }
+.howto .card h2, .howto .card { margin-bottom:8px; }
+.howto ul, .howto ol { margin:0; padding-left:1.4em; }
+.howto li { margin-bottom:4px; }
+
 footer { margin-top:24px; color:var(--sub); font-size:.8rem; }
 @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <!-- 読み込み先を、このサイトとGoogle Fontsだけに制限する -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>遊び方 | アイマス楽曲当てクイズ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700&family=Zen+Maru+Gothic:wght@700;900&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="howto">
+    <h1>遊び方</h1>
+    <p class="lead">ランダムに選ばれたアイマスの曲を、ヒントを頼りに当てるクイズです。</p>
+    <p><a href="./">← ゲームに戻る</a></p>
+
+    <h2>流れ</h2>
+    <ol>
+      <li>「開始」を押します。「0曲目」として、正解ではない曲が1つ自動で表示されます。</li>
+      <li>曲名を入力して、候補から選びます。ひらがなでも探せます。</li>
+      <li>選んだ曲と正解の曲を比べた結果が表示されます。</li>
+      <li>10回以内に正解の曲を当てれば成功です。0曲目は回数に含みません。</li>
+    </ol>
+
+    <h2>ヒントの見方</h2>
+    <div class="card">
+      <dl>
+        <div class="row hit"><dt>✓ ブランド</dt><dd>正解と同じです</dd></div>
+        <div class="row part"><dt>△ 歌唱</dt><dd><span class="chip hit">✓ アイドルA</span><span class="chip">アイドルB</span></dd></div>
+        <div class="row miss"><dt>✕ 初出年</dt><dd>2015年 <strong class="year">正解はもっと後 ↑</strong></dd></div>
+      </dl>
+    </div>
+    <ul>
+      <li><strong>✓ 一致</strong>:その項目が正解と同じです。</li>
+      <li><strong>△ 一部一致</strong>:歌唱・作曲・作詞の一部が重なっています。重なる名前には✓が付きます。</li>
+      <li><strong>✕ 不一致</strong>:重なりがありません。初出年は、正解がそれより前か後かを表示します。</li>
+    </ul>
+
+    <h2>曲の扱い</h2>
+    <ul>
+      <li>ソロ曲も出題します。カバーとリミックスは出ません。</li>
+      <li>歌唱はオリジナル版のメンバーです。</li>
+      <li>全員で歌う曲は「(ブランド名)全体曲」とまとめて表示します。</li>
+    </ul>
+
+    <h2>カスタム</h2>
+    <p>ゲーム画面の「カスタム」で変えられます。変えると新しい問題になります。</p>
+    <ul>
+      <li><strong>出題するブランド・初出年</strong>:正解に選ぶ曲を絞ります。回答にはいつでも全曲を使えます。</li>
+      <li><strong>表示するヒント</strong>:隠したい項目を外せます。</li>
+      <li><strong>初心者モード</strong>:回答回数の上限がなくなります。</li>
+      <li><strong>真剣モード</strong>:1回の回答は30秒以内です。時間切れになると、適当な曲が自動で回答されます。</li>
+      <li><strong>オーバーランクモード</strong>:候補を表示しません。曲名を記号まで正確に入力して、Enterを押します。</li>
+    </ul>
+
+    <h2>結果の投稿</h2>
+    <p>終了後の画面から、結果をXに投稿できます。投稿文には正解の曲名が入ります。</p>
+
+    <p><a href="./">← ゲームに戻る</a></p>
+  </main>
+</body>
+</html>
