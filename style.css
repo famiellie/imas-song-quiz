@@ -102,6 +102,8 @@ button:disabled, input:disabled { opacity:.5; cursor:default; }
 #summary, .note { color:var(--sub); font-size:.8rem; font-weight:400; }
 .note { margin:2px 0 6px; }
 .checks { display:flex; flex-wrap:wrap; gap:4px 16px; }
+.bulk { display:flex; gap:8px; margin:2px 0 8px; }
+.bulk button { padding:2px 12px; font-size:.8rem; }
 
 /* 遊び方ページ */
 .lead a { display:inline-block; margin-left:8px; font-weight:700; }
@@ -109,6 +111,12 @@ button:disabled, input:disabled { opacity:.5; cursor:default; }
 .howto .card h2, .howto .card { margin-bottom:8px; }
 .howto ul, .howto ol { margin:0; padding-left:1.4em; }
 .howto li { margin-bottom:4px; }
+
+/* アップデート履歴 */
+.history { margin-top:24px; padding:10px 14px; background:var(--card); border:1px solid var(--line); border-radius:14px; font-size:.85rem; }
+.history h2 { font-size:.95rem; margin:0 0 6px; }
+.history h3 { font-size:.85rem; margin:6px 0 2px; color:var(--sub); }
+.history ul { margin:0; padding-left:1.3em; }
 
 footer { margin-top:24px; color:var(--sub); font-size:.8rem; }
 @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }

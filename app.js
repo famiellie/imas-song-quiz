@@ -31,7 +31,7 @@ const exact = (s) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
 const index = SONGS.map((s) => ({ s, title: norm(s.title), kana: norm(s.kana), exact: exact(s.title) }));
 
 const BRANDS = ['765AS', 'シンデレラガールズ', 'ミリオンライブ！', 'SideM', 'シャイニーカラーズ',
-  '学園アイドルマスター', '876・961・その他', '合同'].filter((b) => SONGS.some((s) => s.brand === b));
+  '学園アイドルマスター', 'vα-liv', '876・961・その他', '合同'].filter((b) => SONGS.some((s) => s.brand === b));
 const HINTS = [['singers', '歌唱'], ['year', '初出年'], ['brand', 'ブランド'], ['composers', '作曲'], ['lyricists', '作詞']];
 const YEARS = [...new Set(SONGS.map((s) => s.year))].sort((a, b) => a - b);
 const [FIRST, LAST] = [YEARS[0], YEARS[YEARS.length - 1]];
@@ -65,7 +65,8 @@ const modes = () => MODES.filter(([key]) => settings[key]).map(([, label]) => la
 function conditions() {
   const list = [];
   const on = BRANDS.filter((b) => !settings.offBrands.includes(b));
-  if (settings.offBrands.length) {
+  if (!on.length) list.push('ブランド未選択');
+  else if (settings.offBrands.length) {
     list.push(on.length <= settings.offBrands.length ? `${on.join('・')}のみ` : `${settings.offBrands.join('・')}なし`);
   }
   if (settings.from || settings.to) list.push(`${settings.from ?? FIRST}〜${settings.to ?? LAST}年`);
@@ -191,6 +192,8 @@ const notify = (message) => { $('notice').textContent = message; };
 
 // 複数の名前を持つ項目: 完全一致は hit、一部一致は part
 function listState(values, correct) {
+  // 情報なし同士は一致にしない
+  if (!values.length || !correct.length) return '';
   const set = new Set(correct);
   const common = values.filter((v) => set.has(v));
   return common.length === values.length && values.length === set.size ? 'hit' : common.length ? 'part' : '';
@@ -221,8 +224,12 @@ function listRow(label, values, correct) {
     body = common.map(chip);
     if (rest.length) body.push(el('details', {}, el('summary', { textContent: `ほか${rest.length}人` }), ...rest.map(chip)));
   }
+  if (!values.length) body = ['(情報なし)'];
+  else if (!correct.length) body.push('(正解は情報なし)');
   return row(label, state, body);
 }
+
+const joinNames = (values) => values.join('、') || '情報なし';
 
 function row(label, state, body) {
   const mark = state === 'hit' ? '✓ ' : state === 'part' ? '△ ' : '✕ ';
@@ -271,7 +278,7 @@ function finish(message, outcome) {
     el('h2', { textContent: message }),
     el('p', { textContent: `正解: ${answer.title}(${answer.brand}、${answer.year}年)` }),
     el('p', { textContent: `歌唱: ${answer.singers.join('、')}` }),
-    el('p', { textContent: `作曲: ${answer.composers.join('、')} / 作詞: ${answer.lyricists.join('、')}` }),
+    el('p', { textContent: `作曲: ${joinNames(answer.composers)} / 作詞: ${joinNames(answer.lyricists)}` }),
     el('p', {}, link),
     shareLink(outcome)));
 }
@@ -357,5 +364,7 @@ $('start').addEventListener('click', () => {
   if (settings.serious) startTimer();
 });
 $('defaults').addEventListener('click', () => apply(initial()));
+$('brands-all').addEventListener('click', () => apply({ offBrands: [] }));
+$('brands-none').addEventListener('click', () => apply({ offBrands: [...BRANDS] }));
 drawSettings();
 reset();
