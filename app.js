@@ -322,8 +322,8 @@ $('q').addEventListener('input', () => {
   notify('');
   if (settings.overrank) return closeSuggest();
   const q = norm($('q').value);
-  // 前方一致を先に並べる
-  const score = (x) => (x.title.startsWith(q) || x.kana.startsWith(q) ? 0 : 1);
+  // 完全一致、前方一致、部分一致の順に並べる(「i」のような短い曲名が30件からあふれないように)
+  const score = (x) => (x.title === q || x.kana === q ? 0 : x.title.startsWith(q) || x.kana.startsWith(q) ? 1 : 2);
   matches = !q ? [] : index
     .filter((x) => !done(x.s) && (x.title.includes(q) || x.kana.includes(q)))
     .sort((a, b) => score(a) - score(b))
