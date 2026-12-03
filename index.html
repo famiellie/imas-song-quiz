@@ -31,6 +31,13 @@
       <span class="key miss">✕ 不一致</span>
     </p>
 
+    <div class="tabs" role="group" aria-label="遊び方の切り替え">
+      <button id="mode-daily" type="button">今日の1曲</button>
+      <button id="mode-free" type="button">フリープレイ</button>
+    </div>
+    <div id="daily-brands" class="daily-brands" role="group" aria-label="今日の1曲の出題範囲" hidden></div>
+    <p id="daily-info" class="note" hidden></p>
+
     <details id="custom">
       <summary>カスタム <span id="summary"></span></summary>
       <fieldset><legend>出題するブランド</legend>
@@ -40,10 +47,16 @@
       <fieldset><legend>出題する初出年</legend>
         <select id="from" aria-label="何年から"></select> 年 〜 <select id="to" aria-label="何年まで"></select> 年
       </fieldset>
+      <fieldset><legend>出題する曲</legend>
+        <label><input id="noradio" type="checkbox"> ラジオ楽曲除外</label>
+        <p class="note">ラジオ番組の曲(テーマ曲やパーソナリティの曲)を出題しません。</p>
+      </fieldset>
       <fieldset><legend>表示するヒント</legend><div id="hints" class="checks"></div></fieldset>
       <fieldset><legend>難易度</legend>
         <label><input id="beginner" type="checkbox"> 初心者モード</label>
         <p class="note">回答回数の上限がなくなります。</p>
+        <label><input id="unit" type="checkbox"> 上級者モード</label>
+        <p class="note">歌唱が9人以上の曲を回答すると、歌唱のヒントに名前が出ず「多人数歌唱曲」とだけ表示されます。8人以下の曲を回答した場合は、正解が多人数の曲でも、重なる名前に✓が付きます。</p>
         <label><input id="serious" type="checkbox"> 真剣モード</label>
         <p class="note">1回の回答は30秒以内。時間切れになると、適当な曲が自動で回答されます。</p>
         <label><input id="overrank" type="checkbox"> オーバーランクモード</label>
@@ -72,6 +85,15 @@
 
     <section class="history" aria-labelledby="history-title">
       <h2 id="history-title">アップデート履歴</h2>
+      <h3>2026/12/04</h3>
+      <ul>
+        <li>「今日の1曲」を追加しました。全員に同じ1曲が出ます。全ブランドと、ブランド別に遊べます</li>
+        <li>カスタムに「上級者モード」と「ラジオ楽曲除外」を追加しました</li>
+        <li>0曲目の表示ロジックを変更しました</li>
+        <li>全体曲になっていた一部の楽曲を、歌唱アイドル名での表示に修正しました</li>
+        <li>一部楽曲で、歌唱メンバーの誤りを修正しました</li>
+        <li>一部楽曲で、作家名の誤りを修正しました</li>
+      </ul>
       <h3>2026/12/02</h3>
       <ul>
         <li>全体曲になっていなかった楽曲を、全体曲として修正しました</li>

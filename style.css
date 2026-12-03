@@ -91,6 +91,17 @@ button:disabled, input:disabled { opacity:.5; cursor:default; }
 .share { display:inline-block; margin-top:8px; padding:10px 24px; border-radius:99px; font-weight:700;
   background:var(--accent); color:var(--on-accent); text-decoration:none; }
 
+/* 今日の1曲 / フリープレイの切り替え */
+.tabs { display:flex; gap:8px; margin-bottom:8px; }
+.tabs button { flex:1; padding:8px; }
+.tabs button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+#daily-info { margin:0 0 12px; }
+.daily-brands { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+.daily-brands button { padding:2px 12px; font-size:.8rem; }
+.daily-brands button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+#result .grid { margin:8px 0 0; font-size:1.1rem; line-height:1.3; letter-spacing:2px; white-space:pre; }
+#result .next { margin-top:8px; }
+
 /* カスタム */
 #custom { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:10px 14px; margin-bottom:12px; }
 #custom summary { cursor:pointer; font-weight:700; }
