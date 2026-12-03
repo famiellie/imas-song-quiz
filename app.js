@@ -9,6 +9,10 @@ const SHARE_TAG = '#アイマス楽曲当てクイズ';
 const SHARE_URL = 'https://famiellie.github.io/imas-song-quiz/';
 // カスタム設定の保存先
 const STORE = 'imas-quiz-settings';
+// 今日の1曲: 進み具合と、最後に選んだ遊び方の保存先
+const DAILY_STORE = 'imas-quiz-daily';
+const DAILY_BRAND_STORE = 'imas-quiz-daily-brand';
+const MODE_STORE = 'imas-quiz-mode';
 
 const SONGS = window.SONGS;
 const $ = (id) => document.getElementById(id);
@@ -38,7 +42,7 @@ const [FIRST, LAST] = [YEARS[0], YEARS[YEARS.length - 1]];
 
 // --- カスタム設定 ---
 // 除外・非表示の側を保存するので、ブランドや年が増えても初期状態は「全部入り」になる
-const initial = () => ({ offBrands: [], offHints: [], from: null, to: null, overrank: false, beginner: false, serious: false });
+const initial = () => ({ offBrands: [], offHints: [], from: null, to: null, overrank: false, beginner: false, serious: false, noradio: false, unit: false });
 function loadSettings() {
   const s = initial();
   try {
@@ -47,18 +51,32 @@ function loadSettings() {
     if (Array.isArray(saved.offHints)) s.offHints = saved.offHints.filter((h) => HINTS.some(([k]) => k === h));
     if (YEARS.includes(saved.from)) s.from = saved.from;
     if (YEARS.includes(saved.to)) s.to = saved.to;
-    for (const key of ['overrank', 'beginner', 'serious']) s[key] = saved[key] === true;
+    for (const key of ['overrank', 'beginner', 'serious', 'noradio', 'unit']) s[key] = saved[key] === true;
   } catch { /* 保存が使えない環境では初期設定で遊ぶ */ }
   return s;
 }
 let settings = loadSettings();
 const saveSettings = () => { try { localStorage.setItem(STORE, JSON.stringify(settings)); } catch { /* 保存できなくても続行 */ } };
 
+// アイドル以外(プロデューサー、社長など。音無小鳥は残す: ユーザー指定)。今日の1曲では、これらが歌う曲を出さない
+const NON_IDOLS = new Set(['プロデューサー', 'プロデューサー（ぷちます）', '高木順二朗', '山村賢', '齋藤孝司']);
+// 多人数の曲: 9人以上か、全体曲
+// 上級者モード: 歌唱が9人以上の曲は、歌唱ヒントで名前を出さず「多人数歌唱曲」の1項目にまとめる。
+// 大人数の曲を回答してアイドルを絞り込む攻め方を縛るための難易度調整(ユーザー指定)
+const CROWD = 9;
+const singersOf = (song) => (settings.unit && song.singers.length >= CROWD ? ['多人数歌唱曲'] : song.singers);
+// 比べる相手(正解)の歌唱。回答した曲が少人数なら、正解が多人数でも本当の名前と比べる。
+// 例: 正解が15人曲で、回答に正解のメンバーが入っていれば、その名前は一致(全体は一部一致)になる(ユーザー指定)
+const answerSingersFor = (song) => (settings.unit && song.singers.length < CROWD ? answer.singers : singersOf(answer));
+const hintValue = (song, key) => (key === 'singers' ? singersOf(song) : song[key]);
 const pool = () => SONGS.filter((s) => !settings.offBrands.includes(s.brand)
-  && s.year >= (settings.from ?? FIRST) && s.year <= (settings.to ?? LAST));
+  && s.year >= (settings.from ?? FIRST) && s.year <= (settings.to ?? LAST)
+  && !(settings.noradio && s.radio)
+  && !(settings.idolonly && s.singers.some((n) => NON_IDOLS.has(n))));
 const shows = (key) => !settings.offHints.includes(key);
 
-const MODES = [['beginner', '初心者モード'], ['serious', '真剣モード'], ['overrank', 'オーバーランクモード']];
+const MODES = [['beginner', '初心者モード'], ['unit', '上級者モード'], ['serious', '真剣モード'], ['overrank', 'オーバーランクモード'],
+  ['noradio', 'ラジオ楽曲除外']];
 const modes = () => MODES.filter(([key]) => settings[key]).map(([, label]) => label);
 
 // 既定から変えた条件の説明(画面の見出しと投稿文に使う)
@@ -112,12 +130,95 @@ function applyYear(id, value) {
   apply({ from: next.from === FIRST ? null : next.from, to: next.to === LAST ? null : next.to });
 }
 
+// --- 今日の1曲 ---
+// 全員が同じ日に同じ曲。設定はいつも初期設定で、カスタムは使わない
+let daily = false, restoring = false, rand = Math.random;
+const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' });
+// 表示用の日付(例: 12/04)
+const shortDate = (date) => date.slice(5).replace('-', '/');
+// 日付から決まる乱数(同じ日付なら、誰が開いても同じ並び)
+function seeded(text) {
+  let h = 1779033703 ^ text.length;
+  for (const c of text) { h = Math.imul(h ^ c.charCodeAt(0), 3432918353); h = (h << 13) | (h >>> 19); }
+  return () => {
+    h = Math.imul(h ^ (h >>> 16), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return ((h ^= h >>> 16) >>> 0) / 4294967296;
+  };
+}
+let record = null;
+// 今日の1曲の出題範囲。ブランドごとに別の1曲が出る
+const DAILY_BRANDS = [['all', '全ブランド'], ['765AS', '765AS'], ['シンデレラガールズ', 'シンデレラ'], ['ミリオンライブ！', 'ミリオン'],
+  ['SideM', 'SideM'], ['シャイニーカラーズ', 'シャニマス'], ['学園アイドルマスター', '学マス']];
+let dailyBrand = 'all';
+try { const b = localStorage.getItem(DAILY_BRAND_STORE); if (DAILY_BRANDS.some(([k]) => k === b)) dailyBrand = b; } catch { /* 続行 */ }
+const dailyLabel = () => DAILY_BRANDS.find(([k]) => k === dailyBrand)[1];
+const recordKey = () => `${DAILY_STORE}:${dailyBrand}`;
+// 今日の1曲のルール: 真剣モード、回答上限なし、ラジオ曲とアイドル以外が歌う曲は出さない
+const dailySettings = () => ({ ...initial(), beginner: true, serious: true, noradio: true, idolonly: true,
+  offBrands: dailyBrand === 'all' ? [] : BRANDS.filter((b) => b !== dailyBrand) });
+function loadRecord() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(recordKey()));
+    if (saved && saved.date === today() && Array.isArray(saved.ids)) return saved;
+  } catch { /* 保存が使えない環境では毎回最初から */ }
+  return { date: today(), started: false, ids: [], gaveup: false };
+}
+function saveRecord() {
+  if (!daily || restoring) return;
+  record = { ...record, ids: [...guessed] };
+  try { localStorage.setItem(recordKey(), JSON.stringify(record)); } catch { /* 保存できなくても続行 */ }
+}
+
+function setMode(next) {
+  daily = next;
+  try { localStorage.setItem(MODE_STORE, daily ? 'daily' : 'free'); } catch { /* 続行 */ }
+  // 今日の1曲の間は初期設定で遊ぶ。カスタムの保存内容はそのまま残す
+  settings = daily ? dailySettings() : loadSettings();
+  $('mode-daily').setAttribute('aria-pressed', daily);
+  $('mode-free').setAttribute('aria-pressed', !daily);
+  $('custom').hidden = daily;
+  $('reset').hidden = daily;
+  $('daily-info').hidden = !daily;
+  $('daily-brands').hidden = !daily;
+  $('daily-brands').replaceChildren(...DAILY_BRANDS.map(([key, label]) => {
+    const b = el('button', { type: 'button', textContent: label });
+    b.setAttribute('aria-pressed', key === dailyBrand);
+    b.addEventListener('click', () => {
+      if (key === dailyBrand) return;
+      dailyBrand = key;
+      try { localStorage.setItem(DAILY_BRAND_STORE, key); } catch { /* 続行 */ }
+      setMode(true);
+    });
+    return b;
+  }));
+  $('daily-info').textContent = `${shortDate(today())} ${dailyLabel()}。全員に同じ1曲が出ます。日本時間の0時に変わります。`
+    + 'ルール: 1回の回答は30秒以内。時間切れになると、適当な曲が自動で回答されます。回答回数は無制限。ラジオ番組の曲と、アイドル以外が歌う曲は出ません。';
+  drawSettings();
+  reset();
+}
+
+// 1回ごとの判定(結果の絵文字に使う)
+function states(song) {
+  const yearState = song.year === answer.year ? 'hit' : '';
+  return {
+    singers: listState(singersOf(song), answerSingersFor(song)), year: yearState,
+    brand: song.brand === answer.brand ? 'hit' : '',
+    composers: listState(song.composers, answer.composers), lyricists: listState(song.lyricists, answer.lyricists),
+  };
+}
+const grid = () => [...guessed].map((id) => {
+  const s = states(SONGS.find((x) => x.id === id));
+  return HINTS.map(([key]) => (s[key] === 'hit' ? '🟩' : s[key] === 'part' ? '🟨' : '⬛')).join('');
+}).join('\n');
+
 // --- ゲーム本体 ---
 let answer, sample, guessed, over, matches = [], active = 0, ticking = 0, deadline = 0;
 
 function reset() {
+  rand = daily ? seeded(`imas-quiz:${today()}:${dailyBrand}`) : Math.random;
   const candidates = pool();
-  answer = candidates[Math.floor(Math.random() * candidates.length)];
+  answer = candidates[Math.floor(rand() * candidates.length)];
   guessed = new Set();
   over = !answer;
   $('guesses').replaceChildren();
@@ -134,6 +235,21 @@ function reset() {
   $('q').disabled = true;
   $('giveup').disabled = true;
   notify(answer ? '' : 'この条件に当てはまる曲がありません。カスタムの条件を広げてください。');
+  if (daily && answer) restore();
+}
+
+// 今日の1曲: 途中まで遊んだ記録があれば、そこから再開する
+function restore() {
+  record = loadRecord();
+  if (!record.started) return;
+  restoring = true;
+  begin();
+  for (const id of record.ids) {
+    const song = SONGS.find((s) => s.id === id);
+    if (song) guess(song);
+  }
+  if (record.gaveup && !over) giveUp();
+  restoring = false;
 }
 
 const showSample = () => $('guesses').append(card(sample, '0曲目(自動表示)'));
@@ -141,16 +257,18 @@ const showSample = () => $('guesses').append(card(sample, '0曲目(自動表示)
 // 0曲目: 正解以外で、表示中のヒントの一致(一部一致を含む)が最も少ない曲の中から選ぶ
 function pickSample() {
   const overlaps = (song, key) => (Array.isArray(song[key])
-    ? song[key].some((v) => answer[key].includes(v)) : song[key] === answer[key]);
+    ? hintValue(song, key).some((v) => (key === 'singers' ? answerSingersFor(song) : answer[key]).includes(v)) : song[key] === answer[key]);
   const keys = HINTS.map(([key]) => key).filter(shows);
   let best = Infinity, list = [];
-  for (const song of SONGS) {
+  // ブランドを絞っているときは、そのブランドの曲から選ぶ(ユーザー指定)
+  const inBrands = SONGS.filter((s) => !settings.offBrands.includes(s.brand));
+  for (const song of inBrands.length > 1 ? inBrands : SONGS) {
     if (song.id === answer.id || exact(song.title) === exact(answer.title)) continue;
     const score = keys.filter((key) => overlaps(song, key)).length;
     if (score < best) { best = score; list = []; }
     if (score === best) list.push(song);
   }
-  return list[Math.floor(Math.random() * list.length)];
+  return list[Math.floor(rand() * list.length)];
 }
 
 // 回答済み(0曲目を含む)
@@ -213,6 +331,16 @@ function shareLink(outcome) {
     target: '_blank', rel: 'noopener', textContent: '結果をXに投稿' });
 }
 
+// 今日の1曲の投稿文: 曲名は書かず、判定の絵文字だけを載せる
+function dailyShare(outcome) {
+  // 回答が多いと投稿の文字数を超えるので、絵文字は先頭の15回分まで
+  const lines = grid().split('\n');
+  const shown = lines.length > 15 ? [...lines.slice(0, 15), `…ほか${lines.length - 15}回`] : lines;
+  const text = [`アイマス楽曲当てクイズ 今日の1曲 ${shortDate(record.date)} ${dailyLabel()}`, outcome, ...shown, SHARE_TAG, SHARE_URL].join('\n');
+  return el('a', { className: 'share', href: `https://x.com/intent/post?text=${encodeURIComponent(text)}`,
+    target: '_blank', rel: 'noopener', textContent: '結果をXに投稿' });
+}
+
 function listRow(label, values, correct) {
   const set = new Set(correct);
   const common = values.filter((v) => set.has(v));
@@ -239,7 +367,7 @@ function row(label, state, body) {
 function card(song, tag) {
   const yearNote = song.year === answer.year ? '' : song.year < answer.year ? '正解はもっと後 ↑' : '正解はもっと前 ↓';
   const rows = {
-    singers: () => listRow('歌唱', song.singers, answer.singers),
+    singers: () => listRow('歌唱', singersOf(song), answerSingersFor(song)),
     year: () => row('初出年', yearNote ? '' : 'hit',
       [`${song.year}年`, ...(yearNote ? [el('strong', { className: 'year', textContent: yearNote })] : [])]),
     brand: () => row('ブランド', song.brand === answer.brand ? 'hit' : '', [song.brand]),
@@ -259,6 +387,7 @@ function guess(song, timedOut = false) {
   closeSuggest();
   notify(timedOut ? '時間切れです。適当な曲を回答しました。' : '');
   updateCount();
+  saveRecord();
   const tries = settings.beginner ? `${guessed.size}回` : `${guessed.size}/${MAX_GUESSES}回`;
   if (song.id === answer.id) finish(`正解です。${guessed.size}回で当てました。`, `${tries}で正解！`);
   else if (!settings.beginner && guessed.size >= MAX_GUESSES) finish('回答回数の上限です。', `${MAX_GUESSES}回で当てられず…`);
@@ -280,7 +409,9 @@ function finish(message, outcome) {
     el('p', { textContent: `歌唱: ${answer.singers.join('、')}` }),
     el('p', { textContent: `作曲: ${joinNames(answer.composers)} / 作詞: ${joinNames(answer.lyricists)}` }),
     el('p', {}, link),
-    shareLink(outcome)));
+    ...(daily ? [el('p', { className: 'grid', textContent: grid() }), dailyShare(outcome),
+      el('p', { className: 'next note', textContent: '次の1曲は、明日の0時(日本時間)に出ます。フリープレイなら、続けて遊べます。' })]
+      : [shareLink(outcome)])));
 }
 
 function closeSuggest() {
@@ -350,21 +481,31 @@ $('q').addEventListener('keydown', (e) => {
   } else if (e.key === 'Escape') closeSuggest();
 });
 $('q').addEventListener('blur', closeSuggest);
-$('giveup').addEventListener('click', () => { if (!over) finish('降参しました。', `${guessed.size}回で降参`); });
+function giveUp() {
+  if (over) return;
+  if (daily && !restoring) { record.gaveup = true; saveRecord(); }
+  finish('降参しました。', `${guessed.size}回で降参`);
+}
+$('giveup').addEventListener('click', giveUp);
 $('reset').addEventListener('click', reset);
 $('from').addEventListener('change', () => applyYear('from', Number($('from').value)));
 $('to').addEventListener('change', () => applyYear('to', Number($('to').value)));
 for (const [key] of MODES) $(key).addEventListener('change', () => apply({ [key]: $(key).checked }));
-$('start').addEventListener('click', () => {
+function begin() {
   $('start').hidden = true;
   $('q').disabled = false;
   $('giveup').disabled = false;
   $('q').focus();
   showSample();
   if (settings.serious) startTimer();
-});
+  if (daily && !restoring) { record.started = true; saveRecord(); }
+}
+$('start').addEventListener('click', begin);
+$('mode-daily').addEventListener('click', () => { if (!daily) setMode(true); });
+$('mode-free').addEventListener('click', () => { if (daily) setMode(false); });
 $('defaults').addEventListener('click', () => apply(initial()));
 $('brands-all').addEventListener('click', () => apply({ offBrands: [] }));
 $('brands-none').addEventListener('click', () => apply({ offBrands: [...BRANDS] }));
-drawSettings();
-reset();
+let lastMode = 'free';
+try { lastMode = localStorage.getItem(MODE_STORE) || 'free'; } catch { /* 続行 */ }
+setMode(lastMode !== 'free');
